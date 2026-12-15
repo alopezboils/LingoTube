@@ -40,12 +40,13 @@ export function HighlightPopover({
     onSave(category, color, rawNotes);
   };
 
-  // Close on click outside, Escape key, or external container scroll (prevents floating detachment)
+  // Close on click/tap outside, Escape key, or external container scroll (prevents floating detachment)
   useEffect(() => {
-    const handleMouseDown = (event: MouseEvent) => {
+    const handleOutsidePress = (event: MouseEvent | TouchEvent) => {
       if (
         popoverRef.current &&
-        !popoverRef.current.contains(event.target as Node)
+        event.target instanceof Node &&
+        !popoverRef.current.contains(event.target)
       ) {
         onDismiss();
       }
@@ -69,22 +70,25 @@ export function HighlightPopover({
       onDismiss();
     };
 
-    document.addEventListener('mousedown', handleMouseDown);
+    document.addEventListener('mousedown', handleOutsidePress);
+    document.addEventListener('touchstart', handleOutsidePress, { passive: true });
     document.addEventListener('keydown', handleKeyDown);
     window.addEventListener('scroll', handleScroll, true);
     return () => {
-      document.removeEventListener('mousedown', handleMouseDown);
+      document.removeEventListener('mousedown', handleOutsidePress);
+      document.removeEventListener('touchstart', handleOutsidePress);
       document.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('scroll', handleScroll, true);
     };
   }, [onDismiss]);
 
-  // Compute safe fixed coordinates centered above the selected text
+  // Compute safe fixed coordinates centered above the selected text (clamped for mobile screens)
   const viewportW = typeof window !== 'undefined' ? window.innerWidth : 1280;
+  const effectiveWidth = Math.min(POPOVER_WIDTH, Math.max(260, viewportW - 24));
   const centerX = selection.anchorRect.left + selection.anchorRect.width / 2;
   const left = Math.min(
-    Math.max(12, centerX - POPOVER_WIDTH / 2),
-    Math.max(12, viewportW - POPOVER_WIDTH - 12)
+    Math.max(12, centerX - effectiveWidth / 2),
+    Math.max(12, viewportW - effectiveWidth - 12)
   );
   const showBelow = selection.anchorRect.top < 140;
   const top = showBelow
@@ -98,11 +102,12 @@ export function HighlightPopover({
       aria-label="Subrayar y guardar selección"
       data-testid="highlight-popover"
       onMouseDown={(event) => event.stopPropagation()}
+      onTouchStart={(event) => event.stopPropagation()}
       style={{
         position: 'fixed',
         left: `${left}px`,
         top: `${top}px`,
-        width: `${POPOVER_WIDTH}px`,
+        width: `${effectiveWidth}px`,
         transform: showBelow ? 'translateY(0)' : 'translateY(-100%)',
       }}
       className="z-50 rounded-xl border border-zinc-700/90 bg-zinc-900/98 p-3 shadow-2xl shadow-black/80 backdrop-blur-md"

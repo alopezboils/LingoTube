@@ -6,7 +6,10 @@ Verificado sobre el código actual (build frontend OK · arranque backend OK)
 [LO QUE EL PROGRAMA YA PUEDE HACER]
 
 Interfaz y Layout
-[x] Diseño en modo oscuro a pantalla completa (h-screen sin scroll global) con scroll independiente en cada una de las 3 columnas.
+[x] Diseño en modo oscuro a pantalla completa (h-screen en escritorio con 3 columnas redimensionables y h-dvh en móvil/tablet con barra inferior de pestañas Vídeo / Transcripción / Vocabulario / Repasar).
+[x] PWA instalable en móvil (manifest.webmanifest, icono vectorial SVG y Service Worker para abrir la app desde la pantalla de inicio) con acceso automático desde Wi-Fi local o Tailscale (host dinámico en client.ts, CORS privado en FastAPI y URL móvil mostrada en start.bat / start.sh).
+[x] Modo Flashcards offline en móvil/navegador: cachea las tarjetas guardadas en localStorage y encola las calificaciones de repaso cuando el PC está apagado, sincronizándolas automáticamente con SQLite al reconectar.
+[x] Carga directa por enlace profundo (/?url=...&t=...) y extensión compañera de 1 clic para Chrome/Edge/Brave (/extension) que pausa YouTube y abre el vídeo en LingoTube en el segundo exacto.
 [x] Divisores arrastrables entre las 3 columnas (25% / 45% / 30% inicial) con límites mínimos y doble clic para restablecer anchos.
 [x] Barra superior compacta con campo de URL de YouTube, botón "Cargar vídeo", botón de chuleta de atajos (?) y desplegable "Historial reciente".
 
@@ -39,7 +42,7 @@ Subrayador, Vocabulario, IA, Repaso y Exportación
 
 Atajos de Teclado y Lanzadores
 [x] Atajos globales desactivados automáticamente al escribir en inputs/textareas/modales: Espacio (Play/Pausa), ←/→ (frase anterior/siguiente), R (bucle Shadowing), B (blur de traducción) y ? (modal chuleta de atajos).
-[x] Arrancar simultáneamente backend (8000) y frontend (5173), abrir el navegador y detener ambos procesos limpiamente mediante doble clic en start.bat (Windows, con autoinstalación la primera vez y detección de instancia ya activa) o ./start.sh (Git Bash / macOS / Linux, con comprobación de puertos libres 8000/5173).
+[x] Arrancar simultáneamente backend (8000 en 0.0.0.0) y frontend (5173 con --host), mostrar la URL de red local para el móvil, abrir el navegador y detener ambos procesos limpiamente mediante doble clic en start.bat (Windows, con autoinstalación la primera vez, uvicorn --reload y detección de instancia ya activa) o ./start.sh (Git Bash / macOS / Linux, con comprobación de puertos libres 8000/5173).
 
 
 -------------------------------------------------------------------------------
@@ -98,3 +101,7 @@ Mejoras futuras opcionales (no bloqueantes)
      - WHISPER_DEVICE=auto (detecta GPU CUDA automáticamente o usa CPU).
      - WHISPER_COMPUTE_TYPE=auto (int8 en CPU, float16 en GPU).
    - Nota: la primera vez que ejecutes Whisper se descargará automáticamente el modelo elegido (~250 MB para small). Si YouTube pide autenticación al descargar la pista de audio, se reutilizan automáticamente YTDLP_COOKIES_FILE / YTDLP_COOKIES_BROWSER de backend/.env.
+
+9. (Opcional) Instalar la extensión de 1 clic en Chrome / Edge / Brave y abrir LingoTube en tu móvil
+   - Extensión PC: abre chrome://extensions (o edge://extensions), activa "Modo de desarrollador", pulsa "Cargar descomprimida" y selecciona la carpeta C:\Users\alope\desktop\lingotube\extension.
+   - Móvil (Wi-Fi / Tailscale): al abrir start.bat verás la línea "Movil (misma Wi-Fi): http://<TU_IP>:5173". Ábrela desde el navegador del móvil y pulsa "Añadir a pantalla de inicio" para usarla como app (si el Firewall de Windows te pide permiso para Python/Node en red privada, acéptalo). Para acceder desde fuera de casa gratis, usa Tailscale con tu IP 100.x.y.z:5173.

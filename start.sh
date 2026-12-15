@@ -119,22 +119,27 @@ check_port_free 5173 "Vite frontend"
 
 (
   cd "$BACKEND_DIR"
-  exec "$PYTHON_BIN" -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+  exec "$PYTHON_BIN" -m uvicorn app.main:app --host 0.0.0.0 --port 8000
 ) &
 BACKEND_PID=$!
 
 (
   cd "$FRONTEND_DIR"
-  exec node node_modules/vite/bin/vite.js --port 5173 --strictPort
+  exec node node_modules/vite/bin/vite.js --host --port 5173 --strictPort
 ) &
 FRONTEND_PID=$!
 
 wait_for_url "$BACKEND_URL/api/health" "FastAPI backend" "$BACKEND_PID"
 wait_for_url "$FRONTEND_URL" "Vite frontend" "$FRONTEND_PID"
 
+LAN_IP="$("$PYTHON_BIN" -c "import socket; s=socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.connect(('8.8.8.8', 80)); print(s.getsockname()[0]); s.close()" 2>/dev/null || true)"
+
 echo ""
 echo "LingoTube está listo:"
 echo "  Frontend: $FRONTEND_URL"
+if [[ -n "$LAN_IP" ]]; then
+  echo "  Móvil (Wi-Fi): http://$LAN_IP:5173"
+fi
 echo "  Backend:  $BACKEND_URL"
 echo "  Pulsa Ctrl+C para detener ambos servicios."
 echo ""

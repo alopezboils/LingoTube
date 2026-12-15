@@ -16,8 +16,9 @@ lingotube/
 ├── CAPACIDADES.txt                   # Inventario real: hecho, pendiente y tareas manuales
 ├── FALLOS_Y_REGLAS.md                # Auditoría viva, reglas preventivas (R-01..R-19) e historial de bugs
 ├── README.md                         # Guía rápida de configuración (.env) y arranque
-├── start.bat                         # Lanzador Windows de doble clic (autoinstalación inicial + cierre limpio)
-├── start.sh                          # Lanzador simultáneo backend + frontend (UTF-8, LF, chmod +x)
+├── start.bat                         # Lanzador Windows de doble clic (autoinstalación, --reload, LAN móvil y cierre limpio)
+├── start.sh                          # Lanzador simultáneo backend + frontend (UTF-8, LF, chmod +x, LAN móvil)
+├── extension/                        # Extensión Manifest V3 de 1 clic para Chrome / Edge / Brave (popup + botón en YouTube)
 ├── backend/
 │   ├── .env.example                  # Plantilla documentada (GEMINI_API_KEY, GEMINI_MODEL, YTDLP_COOKIES_*, WHISPER_*)
 │   ├── .env                          # Secretos locales (NO existe por defecto; ignorado por git)
@@ -41,19 +42,21 @@ lingotube/
 │       └── verify_live_endpoint.py   # Script de verificación en vivo contra YouTube
 └── frontend/
     ├── index.html
+    ├── public/                       # manifest.webmanifest, icon.svg y sw.js (PWA instalable en móvil)
     ├── package.json                  # Scripts dev/build/preview
     ├── tsconfig*.json                # TypeScript estricto (strict, noUnusedLocals/Parameters)
-    ├── vite.config.ts                # Vite + React + @tailwindcss/vite (puerto 5173 estricto)
+    ├── vite.config.ts                # Vite + React + @tailwindcss/vite (puerto 5173 estricto, host: true)
     └── src/
-        ├── App.tsx                   # Layout h-screen de 3 columnas, estado global, atajos y flujo principal
-        ├── main.tsx / index.css      # Montaje React y estilos Tailwind v4 + scrollbars oscuros
+        ├── App.tsx                   # Layout 3 columnas (desktop) / pestañas inferiores (móvil), deep-link, offline Flashcards y flujo principal
+        ├── main.tsx / index.css      # Montaje React, registro SW PWA y estilos Tailwind v4 + scrollbars oscuros
         ├── types.ts                  # Tipos compartidos de dominio y API
         ├── types/youtube.d.ts        # Tipado global de la API YouTube IFrame Player
-        ├── api/client.ts             # Cliente HTTP contra FastAPI (por defecto http://localhost:8000)
+        ├── api/client.ts             # Cliente HTTP dinámico (127.0.0.1 en PC / host LAN-Tailscale en móvil)
         ├── hooks/useYouTubePlayer.ts # Carga e integración de YT.Player + loop rAF (~60 ms)
         ├── utils/
         │   ├── transcriptSync.ts     # Búsqueda O(1)/O(log N) de frase/palabra activa y timestamps
         │   ├── highlights.ts         # Captura multi-span DOM y mapa de subrayados permanentes
+        │   ├── offlineCache.ts       # Caché localStorage de Flashcards offline y cola de sincronización
         │   └── ankiExport.ts         # Generación y descarga de CSV UTF-8 para Anki
         └── components/
             ├── TopBar.tsx            # Input URL, botón Cargar vídeo, atajos (?) e Historial reciente
@@ -70,7 +73,7 @@ lingotube/
 
 - **Frontend (`http://localhost:5173`):** React 19, Vite 6, TypeScript estricto, Tailwind CSS v4 (`@tailwindcss/vite`), `lucide-react`.
 - **Backend (`http://127.0.0.1:8000`):** Python 3.14 (`backend/.venv`), FastAPI, Uvicorn, `sqlite3` nativo, `yt-dlp`, `youtube-transcript-api`, `python-dotenv`, `google-genai` (modelo `gemini-3.5-flash-lite` con fallback automático 404 y respaldo de traducción gratuita sin API key), más soporte opcional bajo demanda para `faster-whisper`.
-- **CORS:** habilitado en FastAPI para `http://localhost:5173` y `http://127.0.0.1:5173`.
+- **CORS:** habilitado en FastAPI para `http://localhost:5173`, `http://127.0.0.1:5173` y orígenes privados LAN/Tailscale en puerto `5173`.
 - **SQLite (`backend/lingotube.db`):**
   - `videos`: historial de vídeos vistos (`youtube_id`, `url`, `title`, `language`, `last_position_seconds`, `sync_offset_seconds`, `last_watched_at`).
   - `video_transcripts`: caché de transcripciones normalizadas por `(video_id, target_language)`.

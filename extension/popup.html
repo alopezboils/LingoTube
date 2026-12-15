@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <title>LingoTube</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        width: 300px;
+        padding: 14px;
+        font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+        background: #09090b;
+        color: #f4f4f5;
+      }
+      .header {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 12px;
+      }
+      .logo {
+        width: 28px;
+        height: 28px;
+        border-radius: 8px;
+        background: linear-gradient(135deg, #4f46e5, #312e81);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-weight: 700;
+        font-size: 13px;
+        color: #fff;
+      }
+      .title {
+        font-size: 14px;
+        font-weight: 600;
+      }
+      .subtitle {
+        font-size: 11px;
+        color: #a1a1aa;
+      }
+      .status {
+        font-size: 12px;
+        color: #d4d4d8;
+        background: #18181b;
+        border: 1px solid #27272a;
+        border-radius: 10px;
+        padding: 10px;
+        margin-bottom: 10px;
+        line-height: 1.4;
+        word-break: break-word;
+      }
+      .btn {
+        width: 100%;
+        border: none;
+        border-radius: 10px;
+        padding: 10px 12px;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+        background: #4f46e5;
+        color: #ffffff;
+        transition: background 0.15s ease;
+      }
+      .btn:hover:not(:disabled) {
+        background: #6366f1;
+      }
+      .btn:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
+      .config {
+        margin-top: 12px;
+        padding-top: 10px;
+        border-top: 1px solid #27272a;
+      }
+      label {
+        display: block;
+        font-size: 11px;
+        color: #a1a1aa;
+        margin-bottom: 4px;
+      }
+      input {
+        width: 100%;
+        padding: 7px 9px;
+        border-radius: 8px;
+        border: 1px solid #27272a;
+        background: #18181b;
+        color: #f4f4f5;
+        font-size: 12px;
+      }
+      input:focus {
+        outline: none;
+        border-color: #6366f1;
+      }
+      .saved-hint {
+        font-size: 10px;
+        color: #34d399;
+        margin-top: 4px;
+        min-height: 14px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="header">
+      <div class="logo">▶</div>
+      <div>
+        <div class="title">LingoTube</div>
+        <div class="subtitle">Abrir vídeo en 1 clic</div>
+      </div>
+    </div>
+
+    <div id="status" class="status">Detectando pestaña actual...</div>
+
+    <button id="openBtn" class="btn" disabled>Estudiar en LingoTube</button>
+
+    <div class="config">
+      <label for="baseUrl">URL de tu LingoTube local</label>
+      <input
+        id="baseUrl"
+        type="url"
+        placeholder="http://localhost:5173"
+        spellcheck="false"
+      />
+      <div id="savedHint" class="saved-hint"></div>
+    </div>
+
+    <script src="popup.js"></script>
+  </body>
+</html>

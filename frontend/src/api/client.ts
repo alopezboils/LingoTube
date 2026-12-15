@@ -10,9 +10,26 @@ import type {
   WhisperTranscribeStatus,
 } from '../types';
 
-const API_BASE_URL =
-  (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/+$/, '') ||
-  'http://127.0.0.1:8000';
+function resolveApiBaseUrl(): string {
+  const configured = (import.meta.env.VITE_API_URL as string | undefined)?.replace(
+    /\/+$/,
+    ''
+  );
+  if (configured) {
+    return configured;
+  }
+  if (typeof window !== 'undefined') {
+    const host = window.location.hostname;
+    if (host && host !== 'localhost' && host !== '127.0.0.1') {
+      const protocol =
+        window.location.protocol === 'https:' ? 'https:' : 'http:';
+      return `${protocol}//${host}:8000`;
+    }
+  }
+  return 'http://127.0.0.1:8000';
+}
+
+const API_BASE_URL = resolveApiBaseUrl();
 
 // Defensive cleanup in case any backend/upstream error contains terminal ANSI codes
 const ANSI_ESCAPE_RE =

@@ -6,6 +6,7 @@ import {
   useState,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
+import { BookOpen, Brain, Captions, Play, WifiOff } from 'lucide-react';
 import {
   beaconVideoProgress,
   createSavedItem,
@@ -46,6 +47,13 @@ import {
   buildSegmentHighlightsMap,
   extractSelectionFromDOM,
 } from './utils/highlights';
+import {
+  clearPendingItemUpdates,
+  loadOfflineItemsCache,
+  loadPendingItemUpdates,
+  queuePendingItemUpdate,
+  saveOfflineItemsCache,
+} from './utils/offlineCache';
 import { findActiveSyncState } from './utils/transcriptSync';
 
 const DEFAULT_LEFT = 25;
@@ -65,8 +73,29 @@ const ACTIVE_WHISPER_STATUSES: ReadonlySet<WhisperJobStatus> = new Set([
 ]);
 
 type DividerId = 'left' | 'right' | null;
+type MobileTab = 'player' | 'transcript' | 'vocabulary';
 
 export function App() {
+  // Responsive breakpoint (desktop keeps 3 resizable columns; mobile uses bottom tabs)
+  const [isDesktop, setIsDesktop] = useState<boolean>(() =>
+    typeof window !== 'undefined'
+      ? window.matchMedia('(min-width: 1024px)').matches
+      : true
+  );
+  const [mobileTab, setMobileTab] = useState<MobileTab>('player');
+  const [isOfflineMode, setIsOfflineMode] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mq = window.matchMedia('(min-width: 1024px)');
+    const onChange = (event: MediaQueryListEvent) => {
+      setIsDesktop(event.matches);
+    };
+    setIsDesktop(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
   // Column widths in percentages (always sum to 100)
   const [widths, setWidths] = useState<[number, number, number]>([
     DEFAULT_LEFT,
@@ -310,8 +339,27 @@ export function App() {
   const refreshSavedItems = useCallback(async (retries = 0) => {
     for (let attempt = 0; attempt <= retries; attempt++) {
       try {
+        // Flush any queued offline Flashcard ratings before reading fresh state
+        const pending = loadPendingItemUpdates();
+        if (pending.length > 0) {
+          const syncedIds = new Set<number>();
+          for (const entry of pending) {
+            try {
+              await updateSavedItem(entry.id, entry.payload);
+              syncedIds.add(entry.id);
+            } catch {
+              // Keep unsynced entries queued for the next reconnect
+            }
+          }
+          if (syncedIds.size > 0) {
+            clearPendingItemUpdates(syncedIds);
+          }
+        }
+
         const items = await fetchSavedItems();
         setSavedItems(items);
+        saveOfflineItemsCache(items);
+        setIsOfflineMode(false);
         return;
       } catch {
         if (attempt < retries) {
@@ -319,12 +367,30 @@ export function App() {
         }
       }
     }
+
+    // Backend unreachable (e.g., mobile PWA away from PC): serve cached Flashcards offline
+    const cachedItems = loadOfflineItemsCache();
+    setIsOfflineMode(true);
+    if (cachedItems.length > 0) {
+      setSavedItems(cachedItems);
+      setMobileTab('vocabulary');
+    }
   }, []);
 
   useEffect(() => {
     void refreshRecentVideos(2);
     void refreshSavedItems(2);
   }, [refreshRecentVideos, refreshSavedItems]);
+
+  // Re-sync queued offline Flashcard ratings automatically when connection returns
+  useEffect(() => {
+    const handleOnline = () => {
+      void refreshSavedItems(1);
+      void refreshRecentVideos(1);
+    };
+    window.addEventListener('online', handleOnline);
+    return () => window.removeEventListener('online', handleOnline);
+  }, [refreshSavedItems, refreshRecentVideos]);
 
   // Precompute permanent word highlights for the current video (preserves React.memo on rows)
   const segments = videoData?.segments ?? [];
@@ -911,6 +977,51 @@ export function App() {
     return () => document.removeEventListener('mousedown', handleMouseDown);
   }, [handleTextMouseUp]);
 
+  // Mobile touch selection support inside highlightable transcript/subtitle blocks
+  useEffect(() => {
+    let touchTimer: number | null = null;
+    const handleTouchEnd = (event: TouchEvent) => {
+      const target = event.target as Element | null;
+      if (!target?.closest('[data-highlightable-segment]')) return;
+      if (touchTimer !== null) window.clearTimeout(touchTimer);
+      touchTimer = window.setTimeout(() => {
+        touchTimer = null;
+        handleTextMouseUp();
+      }, 90);
+    };
+    document.addEventListener('touchend', handleTouchEnd, { passive: true });
+    return () => {
+      if (touchTimer !== null) window.clearTimeout(touchTimer);
+      document.removeEventListener('touchend', handleTouchEnd);
+    };
+  }, [handleTextMouseUp]);
+
+  // Deep-link support for browser extension & mobile sharing: /?url=<yt_url>&t=<seconds>
+  const deepLinkHandledRef = useRef(false);
+  useEffect(() => {
+    if (deepLinkHandledRef.current || typeof window === 'undefined') return;
+    deepLinkHandledRef.current = true;
+
+    const params = new URLSearchParams(window.location.search);
+    const rawTarget = (params.get('url') ?? params.get('v') ?? '').trim();
+    if (!rawTarget) return;
+
+    const normalizedUrl = /^[A-Za-z0-9_-]{11}$/.test(rawTarget)
+      ? `https://www.youtube.com/watch?v=${rawTarget}`
+      : rawTarget;
+
+    const rawTime = Number(params.get('t') ?? '');
+    const seekAt =
+      Number.isFinite(rawTime) && rawTime > 0 ? Math.floor(rawTime) : undefined;
+
+    setUrlInput(normalizedUrl);
+    setMobileTab('player');
+    void handleLoadVideo(normalizedUrl, seekAt, false);
+
+    // Clean query string so refreshing later does not override user's progress
+    window.history.replaceState({}, '', window.location.pathname);
+  }, [handleLoadVideo]);
+
   const enrichItemWithAI = useCallback(
     async (item: SavedItem, sourceLanguage?: string | null) => {
       setAnalyzingIds((prev) => {
@@ -945,9 +1056,13 @@ export function App() {
             register: explanation.register,
             extra_example: explanation.extra_example,
           });
-          setSavedItems((prev) =>
-            prev.map((entry) => (entry.id === item.id ? updated : entry))
-          );
+          setSavedItems((prev) => {
+            const next = prev.map((entry) =>
+              entry.id === item.id ? updated : entry
+            );
+            saveOfflineItemsCache(next);
+            return next;
+          });
         } else if (explanation.message) {
           setAiStatusById((prev) => ({
             ...prev,
@@ -988,7 +1103,11 @@ export function App() {
           color,
           notes: notes || null,
         });
-        setSavedItems((prev) => [created, ...prev]);
+        setSavedItems((prev) => {
+          const next = [created, ...prev];
+          saveOfflineItemsCache(next);
+          return next;
+        });
         closePopoverAndMaybeResume();
 
         // Fire-and-forget contextual AI explanation in the background (zero UI latency)
@@ -1010,15 +1129,30 @@ export function App() {
     async (id: number, payload: UpdateSavedItemPayload) => {
       try {
         const updated = await updateSavedItem(id, payload);
-        setSavedItems((prev) =>
-          prev.map((item) => (item.id === id ? updated : item))
-        );
+        setIsOfflineMode(false);
+        setSavedItems((prev) => {
+          const next = prev.map((item) => (item.id === id ? updated : item));
+          saveOfflineItemsCache(next);
+          return next;
+        });
       } catch (err) {
-        setErrorMessage(
-          err instanceof Error
-            ? err.message
-            : 'No se pudo actualizar la tarjeta guardada.'
-        );
+        // Offline Flashcard fallback: apply rating locally and queue sync for reconnect
+        queuePendingItemUpdate(id, payload);
+        setIsOfflineMode(true);
+        setSavedItems((prev) => {
+          const next = prev.map((item) =>
+            item.id === id ? { ...item, ...payload } : item
+          );
+          saveOfflineItemsCache(next);
+          return next;
+        });
+        if (!('mastery_level' in payload)) {
+          setErrorMessage(
+            err instanceof Error
+              ? err.message
+              : 'Sin conexión con el PC: el cambio se sincronizará al reconectar.'
+          );
+        }
       }
     },
     []
@@ -1027,7 +1161,11 @@ export function App() {
   const handleDeleteSavedItem = useCallback(async (id: number) => {
     try {
       await deleteSavedItem(id);
-      setSavedItems((prev) => prev.filter((item) => item.id !== id));
+      setSavedItems((prev) => {
+        const next = prev.filter((item) => item.id !== id);
+        saveOfflineItemsCache(next);
+        return next;
+      });
     } catch (err) {
       setErrorMessage(
         err instanceof Error
@@ -1039,6 +1177,7 @@ export function App() {
 
   const handleJumpToSavedItem = useCallback(
     (item: SavedItem) => {
+      setMobileTab('player');
       // Seek 1 second before the exact timestamp so the user hears the surrounding context
       const contextStart = Math.max(0, Number((item.timestamp - 1).toFixed(3)));
       if (videoData?.video_id === item.video_id) {
@@ -1179,7 +1318,7 @@ export function App() {
     : undefined;
 
   return (
-    <div className="flex h-screen w-screen flex-col overflow-hidden bg-zinc-950 text-zinc-100">
+    <div className="flex h-dvh w-screen flex-col overflow-hidden bg-zinc-950 text-zinc-100 lg:h-screen">
       <TopBar
         urlInput={urlInput}
         onUrlInputChange={setUrlInput}
@@ -1191,15 +1330,42 @@ export function App() {
         onOpenShortcuts={handleOpenShortcuts}
       />
 
-      {/* Main 3-Column Resizable Workspace (strictly fills remaining viewport height) */}
+      {/* Offline Flashcards Banner (when PC/backend is unreachable on mobile PWA) */}
+      {isOfflineMode && (
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-amber-500/25 bg-amber-950/35 px-3 py-1.5 text-[11px] text-amber-200 sm:px-4">
+          <div className="flex items-center gap-1.5">
+            <WifiOff className="h-3.5 w-3.5 shrink-0 text-amber-400" />
+            <span>
+              Modo sin conexión ·{' '}
+              {savedItems.length > 0
+                ? `${savedItems.length} tarjetas disponibles para repasar offline`
+                : 'Enciende LingoTube en tu PC para cargar vídeos'}
+            </span>
+          </div>
+          {savedItems.length > 0 && (
+            <button
+              type="button"
+              onClick={() => handleStartReview(savedItems)}
+              className="inline-flex cursor-pointer items-center gap-1 rounded-md bg-amber-500/20 px-2 py-0.5 text-[11px] font-medium text-amber-100 ring-1 ring-amber-400/40 hover:bg-amber-500/30"
+            >
+              <Brain className="h-3 w-3" />
+              Repasar ahora
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Main 3-Column Resizable Workspace on Desktop / Tabbed Workspace on Mobile */}
       <div
         ref={workspaceRef}
         className="flex flex-1 min-h-0 w-full overflow-hidden"
       >
-        {/* Left Column (25% initial) */}
+        {/* Left Column (25% initial on desktop / 'vocabulary' tab on mobile) */}
         <div
-          style={{ width: `${widths[0]}%` }}
-          className="h-full min-h-0 min-w-0 shrink-0 overflow-hidden"
+          style={isDesktop ? { width: `${widths[0]}%` } : undefined}
+          className={`h-full min-h-0 min-w-0 shrink-0 overflow-hidden ${
+            isDesktop || mobileTab === 'vocabulary' ? 'flex-1 lg:flex-none' : 'hidden'
+          }`}
         >
           <VocabularyPanel
             items={savedItems}
@@ -1214,17 +1380,21 @@ export function App() {
           />
         </div>
 
-        <ResizeHandle
-          onPointerDown={startResize('left')}
-          onDoubleClick={resetWidths}
-          isActive={activeDivider === 'left'}
-          ariaLabel="Ajustar ancho entre vocabulario y reproductor"
-        />
+        <div className="hidden lg:flex">
+          <ResizeHandle
+            onPointerDown={startResize('left')}
+            onDoubleClick={resetWidths}
+            isActive={activeDivider === 'left'}
+            ariaLabel="Ajustar ancho entre vocabulario y reproductor"
+          />
+        </div>
 
-        {/* Center Column (45% initial) */}
+        {/* Center Column (45% initial on desktop / 'player' tab on mobile) */}
         <div
-          style={{ width: `${widths[1]}%` }}
-          className="h-full min-h-0 min-w-0 flex-1 overflow-hidden"
+          style={isDesktop ? { width: `${widths[1]}%` } : undefined}
+          className={`h-full min-h-0 min-w-0 flex-1 overflow-hidden ${
+            isDesktop || mobileTab === 'player' ? 'block' : 'hidden'
+          }`}
         >
           <PlayerPanel
             playerContainerRef={playerContainerRef}
@@ -1265,17 +1435,21 @@ export function App() {
           />
         </div>
 
-        <ResizeHandle
-          onPointerDown={startResize('right')}
-          onDoubleClick={resetWidths}
-          isActive={activeDivider === 'right'}
-          ariaLabel="Ajustar ancho entre reproductor y transcripción"
-        />
+        <div className="hidden lg:flex">
+          <ResizeHandle
+            onPointerDown={startResize('right')}
+            onDoubleClick={resetWidths}
+            isActive={activeDivider === 'right'}
+            ariaLabel="Ajustar ancho entre reproductor y transcripción"
+          />
+        </div>
 
-        {/* Right Column (30% initial) */}
+        {/* Right Column (30% initial on desktop / 'transcript' tab on mobile) */}
         <div
-          style={{ width: `${widths[2]}%` }}
-          className="h-full min-h-0 min-w-0 shrink-0 overflow-hidden"
+          style={isDesktop ? { width: `${widths[2]}%` } : undefined}
+          className={`h-full min-h-0 min-w-0 shrink-0 overflow-hidden ${
+            isDesktop || mobileTab === 'transcript' ? 'flex-1 lg:flex-none' : 'hidden'
+          }`}
         >
           <TranscriptPanel
             videoId={videoData?.video_id ?? null}
@@ -1294,6 +1468,77 @@ export function App() {
           />
         </div>
       </div>
+
+      {/* Mobile Bottom Navigation Bar (hidden on lg+ desktop) */}
+      <nav
+        aria-label="Navegación móvil"
+        className="flex shrink-0 items-center justify-around border-t border-zinc-800/90 bg-zinc-950/95 px-2 py-1.5 backdrop-blur lg:hidden"
+        style={{ paddingBottom: 'max(0.375rem, env(safe-area-inset-bottom))' }}
+      >
+        <button
+          type="button"
+          onClick={() => setMobileTab('player')}
+          className={`flex flex-1 cursor-pointer flex-col items-center gap-0.5 rounded-lg py-1 text-[11px] font-medium transition-colors ${
+            mobileTab === 'player'
+              ? 'text-indigo-400'
+              : 'text-zinc-400 hover:text-zinc-200'
+          }`}
+        >
+          <Play className="h-4 w-4" />
+          <span>Vídeo</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setMobileTab('transcript')}
+          className={`flex flex-1 cursor-pointer flex-col items-center gap-0.5 rounded-lg py-1 text-[11px] font-medium transition-colors ${
+            mobileTab === 'transcript'
+              ? 'text-indigo-400'
+              : 'text-zinc-400 hover:text-zinc-200'
+          }`}
+        >
+          <div className="relative">
+            <Captions className="h-4 w-4" />
+            {segments.length > 0 && (
+              <span className="absolute -right-3 -top-1 rounded-full bg-zinc-800 px-1 text-[9px] text-zinc-300">
+                {segments.length}
+              </span>
+            )}
+          </div>
+          <span>Transcripción</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setMobileTab('vocabulary')}
+          className={`flex flex-1 cursor-pointer flex-col items-center gap-0.5 rounded-lg py-1 text-[11px] font-medium transition-colors ${
+            mobileTab === 'vocabulary'
+              ? 'text-indigo-400'
+              : 'text-zinc-400 hover:text-zinc-200'
+          }`}
+        >
+          <div className="relative">
+            <BookOpen className="h-4 w-4" />
+            {savedItems.length > 0 && (
+              <span className="absolute -right-2.5 -top-1 rounded-full bg-indigo-500/80 px-1 text-[9px] font-semibold text-white">
+                {savedItems.length}
+              </span>
+            )}
+          </div>
+          <span>Vocabulario</span>
+        </button>
+
+        {savedItems.length > 0 && (
+          <button
+            type="button"
+            onClick={() => handleStartReview(savedItems)}
+            className="flex flex-1 cursor-pointer flex-col items-center gap-0.5 rounded-lg py-1 text-[11px] font-medium text-emerald-400 transition-colors hover:text-emerald-300"
+          >
+            <Brain className="h-4 w-4" />
+            <span>Repasar</span>
+          </button>
+        )}
+      </nav>
 
       {/* Floating Highlighter Popover */}
       {pendingSelection && (

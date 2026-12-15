@@ -17,6 +17,8 @@ Aplicación web local en modo oscuro para aprender idiomas con vídeos de YouTub
 - **Memoria local persistente (SQLite):** todo tu historial reciente, el último segundo visto de cada vídeo, el offset de sincronización, las transcripciones cacheadas y tu vocabulario se guardan en `backend/lingotube.db`.
 - **Modo Shadowing, Flashcards y Anki:** repetición de frase en bucle A-B, modal de repaso con tarjetas giratorias y exportación directa a `.csv` UTF-8 listo para importar en Anki (con `#separator:Semicolon`, `#html:true` y enlace exacto `&t=` a YouTube).
 - **Mejora opcional con Whisper local:** botón discreto **"Mejorar con Whisper"** junto a la insignia `AUTO` para re-transcribir localmente con `faster-whisper` (`word_timestamps=True`), añadir puntuación/mayúsculas reales y sustituir la transcripción sin interrumpir el vídeo.
+- **Modo móvil (PWA) + Flashcards offline:** diseño adaptable con pestañas inferiores en teléfono/tablet, instalable en la pantalla de inicio, accesible desde tu red Wi-Fi local o **Tailscale**, y con caché offline de tus Flashcards para repasar incluso cuando el PC está apagado (sincroniza al reconectar).
+- **Extensión de 1 clic (`/extension`):** extensión Manifest V3 para Chrome / Edge / Brave que añade un botón **"Estudiar en LingoTube"** en cualquier vídeo de YouTube y lo abre en tu app en el segundo exacto.
 
 ---
 
@@ -146,18 +148,41 @@ Los atajos se desactivan automáticamente cuando escribes en un buscador, nota o
 
 ---
 
+## Uso en móvil (PWA + Wi-Fi / Tailscale) y Flashcards offline
+
+1. Al arrancar `start.bat` o `./start.sh`, la consola muestra la dirección de tu red local (por ejemplo `http://192.168.1.42:5173`).
+2. Ábrela desde el navegador de tu móvil conectado a la misma Wi-Fi *(si el Firewall de Windows pregunta, permite el acceso en red privada)* y pulsa **"Añadir a pantalla de inicio"** para instalarla como app.
+3. Si abres LingoTube en el móvil cuando tu PC está apagado, entra automáticamente en **modo sin conexión** y te permite repasar tus **Flashcards** guardadas; tus calificaciones se sincronizan con SQLite la próxima vez que reconectes.
+4. Para usarla también fuera de casa de forma privada y gratuita, instala [Tailscale](https://tailscale.com/) en tu PC y móvil y abre `http://<tu-ip-tailscale>:5173`.
+
+---
+
+## Extensión de 1 clic para Chrome / Edge / Brave
+
+En la carpeta [`extension/`](extension/) tienes una extensión ligera (Manifest V3) para mandar cualquier vídeo de YouTube a LingoTube sin copiar URLs:
+
+1. Abre `chrome://extensions` (o `edge://extensions` / `brave://extensions`).
+2. Activa **Modo de desarrollador** (arriba a la derecha).
+3. Pulsa **Cargar descomprimida** y selecciona la carpeta `extension/`.
+
+Verás un botón **`▶ Estudiar en LingoTube`** en YouTube (y el icono en la barra superior) que pausa YouTube y abre el vídeo en LingoTube en el segundo exacto.
+
+---
+
 ## Stack y estructura del proyecto
 
 ```text
 lingotube/
-├── start.bat / start.sh     # Lanzadores simultáneos backend + frontend
+├── start.bat / start.sh     # Lanzadores simultáneos backend + frontend (localhost + LAN móvil)
+├── extension/               # Extensión Manifest V3 de 1 clic para Chrome / Edge / Brave
 ├── backend/                 # Python · FastAPI · Uvicorn · SQLite (WAL) · yt-dlp · google-genai
 │   ├── .env.example         # Plantilla de configuración
 │   ├── requirements.txt     # Dependencias Python
 │   ├── app/                 # Endpoints REST, esquema SQLite y servicios (YouTube, IA, Whisper)
 │   └── tests/               # Tests unitarios (python -m unittest discover -s backend/tests -v)
-└── frontend/                # React 19 · Vite 6 · TypeScript estricto · Tailwind CSS v4 · Lucide
-    └── src/                 # Componentes, cliente API, hook de YouTube IFrame y utilidades
+└── frontend/                # React 19 · Vite 6 · TypeScript estricto · Tailwind CSS v4 · PWA
+    ├── public/              # manifest.webmanifest, icon.svg y Service Worker (sw.js)
+    └── src/                 # Componentes responsive, API dinámica, hook YT IFrame y caché offline
 ```
 
 ---

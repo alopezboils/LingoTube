@@ -70,8 +70,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "}; " ^
   "$backendProc = $null; $frontendProc = $null; " ^
   "try { " ^
-  "  $backendProc = Start-Process -FilePath $pythonExe -ArgumentList '-m','uvicorn','app.main:app','--host','127.0.0.1','--port','8000','--reload','--reload-dir','app' -WorkingDirectory $backendDir -NoNewWindow -PassThru; " ^
-  "  $frontendProc = Start-Process -FilePath 'node' -ArgumentList 'node_modules\vite\bin\vite.js','--port','5173','--strictPort' -WorkingDirectory $frontendDir -NoNewWindow -PassThru; " ^
+  "  $backendProc = Start-Process -FilePath $pythonExe -ArgumentList '-m','uvicorn','app.main:app','--host','0.0.0.0','--port','8000','--reload','--reload-dir','app' -WorkingDirectory $backendDir -NoNewWindow -PassThru; " ^
+  "  $frontendProc = Start-Process -FilePath 'node' -ArgumentList 'node_modules\vite\bin\vite.js','--host','--port','5173','--strictPort' -WorkingDirectory $frontendDir -NoNewWindow -PassThru; " ^
   "  $ready = $false; " ^
   "  for ($i = 0; $i -lt 60; $i++) { " ^
   "    if ($backendProc.HasExited) { throw 'El backend de FastAPI se detuvo inesperadamente.' }; " ^
@@ -80,9 +80,12 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "    Start-Sleep -Milliseconds 250; " ^
   "  }; " ^
   "  if (-not $ready) { throw 'Tiempo de espera agotado al arrancar LingoTube.' }; " ^
+  "  $lanIp = $null; " ^
+  "  try { $s = New-Object System.Net.Sockets.Socket([System.Net.Sockets.AddressFamily]::InterNetwork,[System.Net.Sockets.SocketType]::Dgram,[System.Net.Sockets.ProtocolType]::Udp); $s.Connect('8.8.8.8',80); $lanIp = $s.LocalEndPoint.Address.ToString(); $s.Close() } catch {}; " ^
   "  Write-Host ''; " ^
   "  Write-Host '==================================================' -ForegroundColor Green; " ^
   "  Write-Host '  LingoTube esta listo: http://localhost:5173' -ForegroundColor Green; " ^
+  "  if ($lanIp) { Write-Host ('  Movil (misma Wi-Fi):  http://' + $lanIp + ':5173') -ForegroundColor Cyan }; " ^
   "  Write-Host '  Backend API:          http://127.0.0.1:8000' -ForegroundColor DarkGray; " ^
   "  Write-Host '==================================================' -ForegroundColor Green; " ^
   "  Write-Host '  Deja esta ventana minimizada mientras estudias.'; " ^

@@ -69,17 +69,17 @@ export const TopBar = memo(function TopBar({
   };
 
   return (
-    <header className="z-30 flex h-13 shrink-0 items-center justify-between gap-3 border-b border-zinc-800/80 bg-zinc-950/95 px-4 backdrop-blur">
+    <header className="z-30 flex h-13 shrink-0 items-center justify-between gap-2 border-b border-zinc-800/80 bg-zinc-950/95 px-2.5 backdrop-blur sm:gap-3 sm:px-4">
       {/* Brand */}
-      <div className="flex shrink-0 items-center gap-2.5">
+      <div className="flex shrink-0 items-center gap-2">
         <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-500/15 text-indigo-400 ring-1 ring-indigo-500/30">
           <Play className="h-3.5 w-3.5 fill-current" />
         </div>
-        <div className="flex items-baseline gap-1.5">
+        <div className="hidden items-baseline gap-1.5 sm:flex">
           <span className="text-sm font-semibold tracking-tight text-zinc-100">
             LingoTube
           </span>
-          <span className="hidden rounded bg-zinc-900 px-1.5 py-0.5 text-[10px] font-medium text-zinc-500 ring-1 ring-zinc-800 sm:inline-block">
+          <span className="hidden rounded bg-zinc-900 px-1.5 py-0.5 text-[10px] font-medium text-zinc-500 ring-1 ring-zinc-800 md:inline-block">
             Studio
           </span>
         </div>
@@ -88,18 +88,18 @@ export const TopBar = memo(function TopBar({
       {/* URL input + Load button */}
       <form
         onSubmit={handleSubmit}
-        className="flex min-w-0 flex-1 max-w-2xl items-center gap-2"
+        className="flex min-w-0 flex-1 max-w-2xl items-center gap-1.5 sm:gap-2"
       >
         <div className="relative flex min-w-0 flex-1 items-center">
-          <Link2 className="pointer-events-none absolute left-3 h-4 w-4 text-zinc-500" />
+          <Link2 className="pointer-events-none absolute left-2.5 h-4 w-4 text-zinc-500 sm:left-3" />
           <input
             type="text"
             value={urlInput}
             onChange={(event) => onUrlInputChange(event.target.value)}
-            placeholder="Pega una URL de YouTube (ej. https://www.youtube.com/watch?v=...)"
+            placeholder="Pega una URL de YouTube..."
             aria-label="URL de YouTube"
             disabled={isLoading}
-            className="h-8.5 w-full rounded-lg border border-zinc-800 bg-zinc-900/90 pl-9 pr-8 text-xs text-zinc-100 placeholder:text-zinc-500 transition-colors focus:border-indigo-500/70 focus:bg-zinc-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 disabled:opacity-60"
+            className="h-8.5 w-full rounded-lg border border-zinc-800 bg-zinc-900/90 pl-8 pr-7 text-xs text-zinc-100 placeholder:text-zinc-500 transition-colors focus:border-indigo-500/70 focus:bg-zinc-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 disabled:opacity-60 sm:pl-9 sm:pr-8"
           />
           {urlInput && !isLoading && (
             <button
@@ -116,26 +116,29 @@ export const TopBar = memo(function TopBar({
         <button
           type="submit"
           disabled={isLoading || !urlInput.trim()}
-          className="inline-flex h-8.5 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 text-xs font-medium text-white shadow-sm transition-colors hover:bg-indigo-500 active:bg-indigo-600 disabled:cursor-not-allowed disabled:opacity-50"
+          className="inline-flex h-8.5 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg bg-indigo-600 px-2.5 text-xs font-medium text-white shadow-sm transition-colors hover:bg-indigo-500 active:bg-indigo-600 disabled:cursor-not-allowed disabled:opacity-50 sm:px-3.5"
         >
           {isLoading ? (
             <Loader2 className="h-3.5 w-3.5 animate-spin" />
           ) : (
             <Sparkles className="h-3.5 w-3.5" />
           )}
-          <span>{isLoading ? 'Cargando...' : 'Cargar vídeo'}</span>
+          <span className="hidden sm:inline">
+            {isLoading ? 'Cargando...' : 'Cargar vídeo'}
+          </span>
+          <span className="sm:hidden">{isLoading ? '...' : 'Cargar'}</span>
         </button>
       </form>
 
       {/* Right actions: Shortcuts cheatsheet + Recent history selector */}
-      <div className="flex shrink-0 items-center gap-2">
+      <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
         <button
           type="button"
           onClick={onOpenShortcuts}
           aria-label="Ver atajos de teclado"
           title="Atajos de teclado (?)"
           data-testid="open-shortcuts-btn"
-          className="inline-flex h-8.5 w-8.5 cursor-pointer items-center justify-center rounded-lg border border-zinc-800 bg-zinc-900/70 text-zinc-400 transition-colors hover:border-zinc-700 hover:bg-zinc-900 hover:text-zinc-100"
+          className="hidden h-8.5 w-8.5 cursor-pointer items-center justify-center rounded-lg border border-zinc-800 bg-zinc-900/70 text-zinc-400 transition-colors hover:border-zinc-700 hover:bg-zinc-900 hover:text-zinc-100 sm:inline-flex"
         >
           <Keyboard className="h-4 w-4" />
         </button>
@@ -146,7 +149,7 @@ export const TopBar = memo(function TopBar({
           onClick={() => setHistoryOpen((prev) => !prev)}
           aria-expanded={historyOpen}
           aria-haspopup="listbox"
-          className={`inline-flex h-8.5 cursor-pointer items-center gap-2 rounded-lg border px-3 text-xs font-medium transition-colors ${
+          className={`inline-flex h-8.5 cursor-pointer items-center gap-1.5 rounded-lg border px-2 text-xs font-medium transition-colors sm:gap-2 sm:px-3 ${
             historyOpen
               ? 'border-indigo-500/60 bg-zinc-900 text-zinc-100'
               : 'border-zinc-800 bg-zinc-900/70 text-zinc-300 hover:border-zinc-700 hover:bg-zinc-900 hover:text-zinc-100'

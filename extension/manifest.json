@@ -1,0 +1,26 @@
+{
+  "manifest_version": 3,
+  "name": "LingoTube — Abrir vídeo en 1 clic",
+  "version": "1.0.0",
+  "description": "Envía cualquier vídeo de YouTube directamente a tu app local de LingoTube en el segundo exacto.",
+  "permissions": ["activeTab", "storage", "scripting"],
+  "icons": {
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_title": "Estudiar este vídeo en LingoTube",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://www.youtube.com/*", "https://m.youtube.com/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}
