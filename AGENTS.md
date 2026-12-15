@@ -146,3 +146,6 @@ lingotube/
 4. **Compatibilidad con el entorno del usuario (Windows + Warp):**
    - Mantener `start.sh` en UTF-8 sin BOM con finales de línea `LF` (`\n`) y permisos de ejecución (`chmod +x`), compatible tanto con Windows Git Bash en Warp como con macOS/Linux.
    - Cerrar siempre las conexiones SQLite (`conn.close()` en `finally`) para evitar bloqueos de archivos (`WinError 32`) en Windows.
+5. **Publicación en GitHub siempre bajo control del usuario:**
+   - **Nunca** ejecutar `git push` automáticamente ni ofrecerse a publicar cambios directamente en GitHub.
+   - Al terminar una tarea, dejar los cambios en local para que el usuario los pruebe primero, preguntarle si desea publicarlos en GitHub y mostrarle los comandos exactos (`git add`, `git commit`, `git push`) para que lo haga él mismo cuando esté conforme.
