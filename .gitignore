@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+backend/.venv/
+backend/lingotube.db
+backend/lingotube.db-*
+*.db-wal
+*.db-shm
+*.db-journal
+
+# Node / Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+
+# OS / Editor / Secrets
+.DS_Store
+Thumbs.db
+.env
+.env.local
+backend/.env
+backend/cookies.txt
+*.cookies.txt

@@ -1,0 +1,100 @@
+===============================================================================
+LINGOTUBE — ESTADO REAL DE CAPACIDADES, PENDIENTES Y ACCIONES MANUALES
+Verificado sobre el código actual (build frontend OK · arranque backend OK)
+===============================================================================
+
+[LO QUE EL PROGRAMA YA PUEDE HACER]
+
+Interfaz y Layout
+[x] Diseño en modo oscuro a pantalla completa (h-screen sin scroll global) con scroll independiente en cada una de las 3 columnas.
+[x] Divisores arrastrables entre las 3 columnas (25% / 45% / 30% inicial) con límites mínimos y doble clic para restablecer anchos.
+[x] Barra superior compacta con campo de URL de YouTube, botón "Cargar vídeo", botón de chuleta de atajos (?) y desplegable "Historial reciente".
+
+Extracción de YouTube y Caché Local (Backend)
+[x] Extraer metadatos y subtítulos sincronizados mediante POST /api/video/load con estrategia multicapa: yt-dlp (json3 con fallback automático a WebVTT .vtt, noplaylist: True y soporte opcional de cookies vía YTDLP_COOKIES_FILE o YTDLP_COOKIES_BROWSER en backend/.env), reintento con player_client alternativo y Plan B automático con youtube-transcript-api (pidiendo fmt=json3 para preservar tiempos reales tOffsetMs por palabra) + YouTube oEmbed.
+[x] Sanear todos los errores eliminando códigos de escape ANSI (no_color: True + limpieza en backend y frontend) y traducir bloqueos anti-bot o errores de cookies a mensajes claros y accionables en español.
+[x] Traducción garantizada en 3 niveles sin dependencia obligatoria de API key: Nivel 1 (pista manual o auto-traducida de YouTube con reintento ante fallos transitorios), Nivel 2 contextual por bloques de 20 frases con Gemini (gemini-3.5-flash-lite por defecto con fallback automático si un modelo antiguo devuelve 404 y timeout de 25 s) cuando hay GEMINI_API_KEY, y Nivel 3 gratuito sin API key (Google Translate GTX + MyMemory) si no hay clave o si Gemini falla, guardando siempre el resultado en la caché SQLite.
+[x] Normalizar frases con tiempos reales por palabra (tStartMs + tOffsetMs), fusión de eventos aAppend: 1 y recorte estricto sin solapamientos (segment.end <= next_segment.start y word.end <= next_word.start), con fallback proporcional solo cuando no existen tOffsetMs.
+[x] Cachear vídeos y transcripciones en SQLite con modo WAL + busy_timeout de 5 s (video_transcripts por video_id y target_language), historial determinista (ROW_NUMBER() por updated_at DESC) y botón "Recargar sin caché" (force_refresh: true) en la interfaz.
+[x] Mejorar opcionalmente y bajo demanda la transcripción local con faster-whisper (POST /api/video/{video_id}/transcribe-whisper con word_timestamps=True + progreso en segundo plano en GET /api/video/{video_id}/transcribe-status): descarga solo audio de baja calidad en una carpeta temporal con borrado garantizado, marca el origen como WHISPER en SQLite, conserva traducciones cacheadas previas y degrada con un mensaje claro si faster-whisper no está instalado.
+[x] Guardar y consultar el historial reciente (GET /api/videos/recent), el último segundo visto (PATCH/POST /api/video/{video_id}/progress, también al cerrar pestaña vía fetch keepalive sobre 127.0.0.1) y el offset de sincronización por vídeo (PATCH/POST /api/video/{video_id}/sync-offset), con reanudación automática.
+
+Reproductor, Karaoke y Subtítulos (Frontend)
+[x] Reproducir vídeos mediante la API oficial de YouTube IFrame Player con control de Play/Pausa, salto a segundo exacto, velocidades (0.5x, 0.75x, 1x, 1.25x, 1.5x), recarga consistente del mismo vídeo (loadNonce), cancelación de cargas previas (AbortController) y distinción entre BUFFERING y PAUSED real.
+[x] Sincronizar en tiempo real (~60 ms vía requestAnimationFrame) la frase activa y la palabra exacta en modo karaoke tanto en la columna derecha como en los subtítulos grandes bajo el vídeo, con paneles hermanos memorizados (React.memo), drag de divisores en rAF y ajuste rápido de sincronización (Offset: -0.2s / 0.0s reset / +0.2s) guardado por vídeo.
+[x] Saltar al segundo exacto de cualquier palabra al hacer clic sobre ella en la transcripción o en el subtítulo central.
+[x] Auto-scroll centrado en la frase activa con detección de scroll manual: pausa el seguimiento 5 segundos y muestra el botón flotante "Volver al minuto actual".
+[x] Botón discreto "Mejorar con Whisper" junto a la insignia AUTO en la columna derecha, con barra de progreso en vivo, insignia verde WHISPER al terminar y sustitución automática de la transcripción sin interrumpir la reproducción.
+[x] Mostrar la traducción bajo el subtítulo grande con efecto blur ("Ocultar traducción" + revelado nítido al pasar el ratón), selector de idioma destino (Español por defecto), carga automática en segundo plano de bloques de 20 frases si faltan traducciones y botón "Mejorar traducción con IA".
+[x] Repetir la frase actual una vez ("Repetir frase") o en bucle continuo con el botón "Repetir frase en bucle (A-B)" (Modo Shadowing) con cooldown anti-tartamudeo de 450 ms.
+
+Subrayador, Vocabulario, IA, Repaso y Exportación
+[x] Detectar selecciones de texto (incluyendo varias palabras cruzando múltiples <span> de karaoke e incluso soltando el ratón fuera del bloque gracias al listener mouseup en document) tanto en la transcripción derecha como en los subtítulos centrales, pausando el vídeo automáticamente si estaba sonando.
+[x] Mostrar un popover flotante sobre la selección con 3 categorías/colores (Amarillo: Vocabulario, Morado: Frase hecha, Azul: Gramática), campo rápido de nota opcional, cierre automático al hacer scroll y protección síncrona contra doble guardado.
+[x] Guardar el elemento al instante en SQLite (CRUD completo: GET/POST/PATCH/DELETE /api/items con errores visibles en UI y reintento automático en arranque), marcar las palabras subrayadas de forma permanente (priorizando el más reciente y desambiguando repeticiones por timestamp) y reanudar el vídeo automáticamente (también al cerrar haciendo clic fuera o pulsando Esc).
+[x] Enriquecer cada tarjeta guardada en segundo plano llamando a POST /api/ai/explain (Google Gemini gemini-3.5-flash-lite con fallback automático ante 404 y ServerError/503/429 hacia otros modelos Flash + respaldo gratuito sin API key si Gemini cae, salida JSON estructurada, timeout explícito de 25 s y cero warnings de Pydantic) con estado "Analizando contexto..." y degradación elegante si falta GEMINI_API_KEY.
+[x] Gestionar tarjetas en la columna izquierda: buscador en tiempo real, filtro por categoría (Todas/Vocabulario/Frase hecha/Gramática), filtro "Solo de este vídeo / Todos los vídeos", botón Play con minuto exacto (salta a -1 s del timestamp, cargando otro vídeo automáticamente si hace falta), edición inline al hacer clic en cualquier tarjeta, selector visual de dominio (Nuevo / Repasando / Dominado) y borrado.
+[x] Repasar vocabulario en un modal integrado de Flashcards en vivo (botón "Repasar"): refleja actualizaciones en tiempo real y reordena sobre el dominio actualizado al pulsar "Repasar de nuevo", con giro por clic o Espacio y calificación (teclas 1/2/3) persistida en SQLite.
+[x] Exportar el vocabulario filtrado a archivo .csv UTF-8 listo para Anki ("Exportar CSV (Anki)") con cabeceras #separator:Semicolon y #html:true, anverso, reverso (significado, registro, traducción literal, ejemplo, nota y enlace HTML seguro a YouTube con &t=segundos) y etiquetas.
+
+Atajos de Teclado y Lanzadores
+[x] Atajos globales desactivados automáticamente al escribir en inputs/textareas/modales: Espacio (Play/Pausa), ←/→ (frase anterior/siguiente), R (bucle Shadowing), B (blur de traducción) y ? (modal chuleta de atajos).
+[x] Arrancar simultáneamente backend (8000) y frontend (5173), abrir el navegador y detener ambos procesos limpiamente mediante doble clic en start.bat (Windows, con autoinstalación la primera vez y detección de instancia ya activa) o ./start.sh (Git Bash / macOS / Linux, con comprobación de puertos libres 8000/5173).
+
+
+-------------------------------------------------------------------------------
+
+[LO QUE FALTA POR PROGRAMAR O PULIR]
+
+Mejoras futuras opcionales (no bloqueantes)
+[ ] Virtualizar la lista de transcripción en TranscriptPanel.tsx (p. ej. @tanstack/react-virtual) si se estudian habitualmente vídeos muy largos (>1–2 horas / >2.000 frases).
+[ ] Mitigar la captura de foco cross-origin del iframe de YouTube para recuperar atajos de teclado más cómodamente (o mostrar un indicador sutil cuando el foco entra en el reproductor).
+[ ] Soporte específico para idiomas sin espacios (japonés, chino, tailandés) mediante segmentación de palabras (Intl.Segmenter) para el karaoke y el subrayador.
+[ ] (Opcional, requiere tu confirmación explícita) Retirar la tabla antigua "vocabulary" de la Fase 1 que permanece sin uso en SQLite.
+
+
+-------------------------------------------------------------------------------
+
+[TAREAS PENDIENTES PARA MÍ (ACCIÓN MANUAL)]
+
+1. Clave de Gemini en backend/.env (YA CONFIGURADA)
+   - backend/.env ya existe con GEMINI_API_KEY y GEMINI_MODEL configurados y está protegido en .gitignore.
+   - Queda solo probar en vivo una explicación de modismo y una traducción por bloques de 20 frases desde la app.
+
+2. Arrancar LingoTube con un clic en Windows
+   - Haz doble clic sobre start.bat en la raíz del proyecto (C:\Users\alope\desktop\lingotube\start.bat) — o ejecuta ./start.sh si prefieres Git Bash en Warp.
+   - Comprueba que se abre http://localhost:5173 automáticamente y que al pulsar Ctrl+C o cerrar la ventana de consola se detienen tanto Uvicorn como Vite sin dejar puertos ocupados.
+
+3. Probar manualmente la experiencia completa con tus propios vídeos reales
+   - Prueba al menos: (a) un vídeo con subtítulos manuales + traducción al español (p. ej. una charla TED), (b) un vídeo solo con subtítulos automáticos (para comprobar los tiempos palabra por palabra) y (c) un vídeo sin traducción disponible o en otro idioma que quieras estudiar.
+   - Comprueba en real: fluidez del karaoke a 0.75x y 1.25x, bucle Shadowing (A-B), subrayado de frases de varias palabras, pausa/reanudación automática, atajos de teclado (?, Espacio, ←, →, R, B) y reanudación desde "Historial reciente" tras recargar la página.
+
+4. Probar una explicación real con Gemini en vivo
+   - Una vez añadida tu GEMINI_API_KEY en backend/.env, subraya un modismo real en un vídeo (p. ej. "life hack" o "break a leg") y comprueba que la tarjeta pasa de "Analizando contexto..." a mostrar significado natural, etiqueta de registro, modismo/traducción literal y ejemplo extra.
+
+5. Probar la importación del CSV exportado en Anki (escritorio)
+   - Pulsa "Exportar CSV (Anki)" con 2 o 3 tarjetas guardadas y prueba Archivo -> Importar en tu Anki local (seleccionando separador punto y coma ";" y activando "Permitir HTML en los campos") para verificar que el anverso, el reverso, las tildes y el enlace a YouTube con &t=segundos se ven exactamente como quieres.
+
+6. Configurar cookies de YouTube en backend/.env (solo si algún vídeo vuelve a pedir verificación anti-bot)
+   - Aunque el Plan B automático (youtube-transcript-api) ya resuelve muchos vídeos sin cookies, si YouTube exige iniciar sesión en un vídeo concreto:
+     a) Opción más fiable en Windows (cookies.txt):
+        1. Inicia sesión en youtube.com desde tu navegador.
+        2. Instala una extensión como "Get cookies.txt LOCALLY" y exporta las cookies de youtube.com en formato Netscape.
+        3. Guarda el archivo en backend/cookies.txt (está ignorado por git si lo añades o lo dejas local).
+        4. En backend/.env añade: YTDLP_COOKIES_FILE=cookies.txt
+     b) Opción rápida (cookies del navegador):
+        1. En backend/.env añade: YTDLP_COOKIES_BROWSER=firefox (o chrome, edge, brave; opcionalmente con perfil como chrome:Default).
+        2. Nota en Windows: Chrome y Edge bloquean su base de datos de cookies mientras están abiertos; si da error de permiso, cierra el navegador, usa Firefox o pasa a la opción (a) con cookies.txt.
+   - Los cambios en backend/.env se leen automáticamente en la siguiente carga de vídeo (no hace falta reiniciar el servidor).
+
+7. (Opcional) Instalar Deno o configurar runtime JS para yt-dlp si algún vídeo falla
+   - YouTube está endureciendo la extracción de formatos sin runtime JS (yt-dlp muestra un aviso informativo). Si algún vídeo concreto falla al extraer subtítulos en el futuro, instala Deno (https://deno.com/) en tu sistema para que yt-dlp lo detecte automáticamente.
+
+8. (Opcional) Ajuste del botón "Mejorar con Whisper" (YA INSTALADO EN ESTE EQUIPO)
+   - faster-whisper (1.2.1) y ffmpeg ya están instalados en este PC (con decodificador compatible con PyAV 19+ y respaldo ffmpeg).
+   - En otro PC nuevo, instala faster-whisper opcionalmente con: backend\.venv\Scripts\python.exe -m pip install faster-whisper (y ffmpeg con winget install Gyan.FFmpeg si falta).
+   - (Opcional) En backend/.env puedes ajustar el modelo y hardware:
+     - WHISPER_MODEL=small (buen equilibrio calidad/velocidad; usa base si prefieres mayor rapidez en CPU).
+     - WHISPER_DEVICE=auto (detecta GPU CUDA automáticamente o usa CPU).
+     - WHISPER_COMPUTE_TYPE=auto (int8 en CPU, float16 en GPU).
+   - Nota: la primera vez que ejecutes Whisper se descargará automáticamente el modelo elegido (~250 MB para small). Si YouTube pide autenticación al descargar la pista de audio, se reutilizan automáticamente YTDLP_COOKIES_FILE / YTDLP_COOKIES_BROWSER de backend/.env.

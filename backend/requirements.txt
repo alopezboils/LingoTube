@@ -1,0 +1,8 @@
+fastapi>=0.115.0
+uvicorn>=0.32.0
+yt-dlp>=2025.1.0
+youtube-transcript-api>=1.0.0
+python-dotenv>=1.0.1
+google-genai>=1.0.0
+# Opcional para mejora de transcripción local (POST /api/video/{id}/transcribe-whisper):
+# faster-whisper>=1.1.0
